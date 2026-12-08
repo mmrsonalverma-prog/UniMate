@@ -1,0 +1,265 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['displayName', 'seeded', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['displayName', 'seeded', 'createdAt', 'updatedAt']) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.seeded is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCampusEvent(data) {
+      return data.keys().hasAll([
+               'title', 'description', 'clubName', 'category', 'dateLabel',
+               'location', 'online', 'attendeesCount', 'going', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'title', 'description', 'clubName', 'category', 'dateLabel',
+               'location', 'online', 'attendeesCount', 'going', 'createdAt', 'updatedAt'
+             ]) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 600 &&
+             data.clubName is string && data.clubName.size() >= 1 && data.clubName.size() <= 80 &&
+             data.category is string && data.category in ['Tech', 'Cultural', 'Workshops'] &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+             data.location is string && data.location.size() >= 1 && data.location.size() <= 100 &&
+             data.online is bool &&
+             data.attendeesCount is int && data.attendeesCount >= 0 && data.attendeesCount <= 100000 &&
+             data.going is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSharedExpense(data) {
+      return data.keys().hasAll([
+               'title', 'groupName', 'paidBy', 'participants', 'amountCents',
+               'settled', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'title', 'groupName', 'paidBy', 'participants', 'amountCents',
+               'settled', 'createdAt', 'updatedAt'
+             ]) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 80 &&
+             data.paidBy is string && data.paidBy.size() >= 1 && data.paidBy.size() <= 60 &&
+             data.participants is list && data.participants.size() >= 1 && data.participants.size() <= 20 &&
+             data.participants[0] is string && data.participants[0].size() >= 1 && data.participants[0].size() <= 60 &&
+             data.amountCents is int && data.amountCents >= 1 && data.amountCents <= 100000000 &&
+             data.settled is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRevisionTopic(data) {
+      return data.keys().hasAll([
+               'title', 'subject', 'progressPercent', 'mastered', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'title', 'subject', 'progressPercent', 'mastered', 'createdAt', 'updatedAt'
+             ]) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+             data.mastered is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudyDoubt(data) {
+      return data.keys().hasAll([
+               'question', 'subject', 'status', 'answerNote', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'question', 'subject', 'status', 'answerNote', 'createdAt', 'updatedAt'
+             ]) &&
+             data.question is string && data.question.size() >= 1 && data.question.size() <= 400 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.status is string && data.status in ['PENDING', 'SOLVED'] &&
+             data.answerNote is string && data.answerNote.size() <= 500 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudyStats(data) {
+      return data.keys().hasAll(['completedSessions', 'totalFocusMinutes', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['completedSessions', 'totalFocusMinutes', 'createdAt', 'updatedAt']) &&
+             data.completedSessions is int && data.completedSessions >= 0 && data.completedSessions <= 100000 &&
+             data.totalFocusMinutes is int && data.totalFocusMinutes >= 0 && data.totalFocusMinutes <= 10000000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHelpPost(data) {
+      return data.keys().hasAll([
+               'title', 'description', 'category', 'authorName', 'contactInfo',
+               'resolved', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'title', 'description', 'category', 'authorName', 'contactInfo',
+               'resolved', 'createdAt', 'updatedAt'
+             ]) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 600 &&
+             data.category is string && data.category in ['OFFER', 'NEED', 'HELP'] &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.contactInfo is string && data.contactInfo.size() <= 120 &&
+             data.resolved is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'seeded', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 1. Events Tab
+      match /events/{eventId} {
+        allow get: if isOwner(userId) && isValidId(eventId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(eventId) && isValidCampusEvent(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(eventId) &&
+                         isValidCampusEvent(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['going', 'attendeesCount', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'clubName', 'category', 'dateLabel', 'location', 'online', 'updatedAt'
+                           ])
+                         );
+        allow delete: if isOwner(userId) && isValidId(eventId);
+      }
+
+      // 2. Splits Tab
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(expenseId) && isValidSharedExpense(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidSharedExpense(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().settled == false &&
+                         (
+                           (incoming().settled == true &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['settled', 'updatedAt'])) ||
+                           (incoming().settled == false &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'title', 'groupName', 'paidBy', 'participants', 'amountCents', 'updatedAt'
+                            ]))
+                         );
+        allow delete: if isOwner(userId) && isValidId(expenseId);
+      }
+
+      // 3. Study Tab — Revision Topics
+      match /studyTopics/{topicId} {
+        allow get: if isOwner(userId) && isValidId(topicId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(topicId) && isValidRevisionTopic(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(topicId) &&
+                         isValidRevisionTopic(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['progressPercent', 'mastered', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subject', 'updatedAt'])
+                         );
+        allow delete: if isOwner(userId) && isValidId(topicId);
+      }
+
+      // 3. Study Tab — Doubts (Pending -> Solved terminal state)
+      match /studyDoubts/{doubtId} {
+        allow get: if isOwner(userId) && isValidId(doubtId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(doubtId) && isValidStudyDoubt(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(doubtId) &&
+                         isValidStudyDoubt(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().status == 'PENDING' &&
+                         (
+                           (incoming().status == 'SOLVED' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'answerNote', 'updatedAt'])) ||
+                           (incoming().status == 'PENDING' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['question', 'subject', 'answerNote', 'updatedAt']))
+                         );
+        allow delete: if isOwner(userId) && isValidId(doubtId);
+      }
+
+      // 3. Study Tab — Focus Timer Stats
+      match /studyStats/{statsId} {
+        allow get: if isOwner(userId) && isValidId(statsId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(statsId) && isValidStudyStats(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(statsId) &&
+                         isValidStudyStats(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['completedSessions', 'totalFocusMinutes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(statsId);
+      }
+
+      // 4. Helpboard Tab — Offer / Need / Help Posts (Resolved terminal state)
+      match /helpPosts/{postId} {
+        allow get: if isOwner(userId) && isValidId(postId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(postId) && isValidHelpPost(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(postId) &&
+                         isValidHelpPost(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().resolved == false &&
+                         (
+                           (incoming().resolved == true &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['resolved', 'updatedAt'])) ||
+                           (incoming().resolved == false &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'title', 'description', 'category', 'contactInfo', 'updatedAt'
+                            ]))
+                         );
+        allow delete: if isOwner(userId) && isValidId(postId);
+      }
+    }
+  }
+}

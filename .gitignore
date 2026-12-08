@@ -1,0 +1,31 @@
+# Dependencies & build outputs
+node_modules/
+web/node_modules/
+dist/
+web/dist/
+build/
+/build
+/captures
+
+# Secrets & environment files
+.env
+.env.*
+!.env.example
+local.properties
+/local.properties
+debug.keystore
+*.jks
+*.keystore
+*service-account*.json
+*credentials*.json
+
+# Firebase & IDE caches
+.firebase/
+.gradle
+.kotlin
+*.iml
+/.idea/
+.DS_Store
+.externalNativeBuild
+.cxx
+*-debug.log
